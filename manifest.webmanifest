@@ -1,0 +1,9 @@
+{
+  "name": "CIN\u00c9 Entertainment Hub",
+  "short_name": "CIN\u00c9",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#090b12",
+  "theme_color": "#090b12",
+  "icons": []
+}
