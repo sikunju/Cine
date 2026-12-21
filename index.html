@@ -55,7 +55,8 @@ const services=[
 {name:"Plex",desc:"Watch & organise media",url:"https://www.plex.tv",icon:"▰",group:"Media"},
 {name:"YouTube Music",desc:"Music & playlists",url:"https://music.youtube.com",icon:"♫",group:"Music"}
 ];
-let page="home", custom=JSON.parse(localStorage.getItem("cine_custom")||"[]"), fav=JSON.parse(localStorage.getItem("cine_fav")||"[]"), recent=JSON.parse(localStorage.getItem("cine_recent")||"[]"), channels=JSON.parse(localStorage.getItem("cine_channels")||"[]");
+function readStore(key){try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value:[]}catch(e){console.warn("CINÉ: resetting invalid local data",key,e);try{localStorage.removeItem(key)}catch(_){}return []}}
+let page="home", custom=readStore("cine_custom"), fav=readStore("cine_fav"), recent=readStore("cine_recent"), channels=readStore("cine_channels");
 const titles=[
 {title:"The Grand Journey",type:"Movie",year:"Adventure",emoji:"🏔️",color:"linear-gradient(135deg,#254d65,#101a2b)"},
 {title:"Neon City",type:"Series",year:"Sci-Fi",emoji:"🌃",color:"linear-gradient(135deg,#743a70,#17203b)"},
@@ -66,7 +67,7 @@ const titles=[
 {title:"Little Wonders",type:"Family",year:"Family",emoji:"✨",color:"linear-gradient(135deg,#8d673c,#31213c)"},
 {title:"Beyond Space",type:"Documentary",year:"Science",emoji:"🚀",color:"linear-gradient(135deg,#374e8b,#15172d)"}
 ];
-function save(){localStorage.setItem("cine_custom",JSON.stringify(custom));localStorage.setItem("cine_fav",JSON.stringify(fav));localStorage.setItem("cine_recent",JSON.stringify(recent));localStorage.setItem("cine_channels",JSON.stringify(channels))}
+function save(){try{localStorage.setItem("cine_custom",JSON.stringify(custom));localStorage.setItem("cine_fav",JSON.stringify(fav));localStorage.setItem("cine_recent",JSON.stringify(recent));localStorage.setItem("cine_channels",JSON.stringify(channels))}catch(e){console.warn("CINÉ: local save unavailable",e)}}
 function toast(t){let el=document.getElementById("toast");el.textContent=t;el.style.display="block";setTimeout(()=>el.style.display="none",2400)}
 function openUrl(url,name){try{recent=[{name,url},...recent.filter(x=>x.url!==url)].slice(0,12);save();window.open(url,"_blank","noopener");}catch(e){location.href=url}}
 function serviceCard(s){return `<a class="service" href="${s.url}" target="_blank" rel="noopener" onclick="track('${encodeURIComponent(s.name)}','${encodeURIComponent(s.url)}')"><div class="serviceicon">${s.icon}</div><div><strong>${esc(s.name)}</strong><small>${esc(s.desc||s.group||"Website")}</small></div></a>`}
@@ -92,10 +93,10 @@ function go(p){page=p;render()}
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 document.getElementById("search").addEventListener("input",render);
 function addService(){showModal(`<h2>Add a website</h2><p>Add a streaming service, movie website, IPTV portal or any trusted website. It will be saved on this iPad.</p><label>Website name</label><input class="field" id="newname" placeholder="My streaming site"><label>Website address</label><input class="field" id="newurl" type="url" placeholder="https://example.com"><label>Category</label><select class="field" id="newgroup"><option>Streaming</option><option>Video</option><option>Media</option><option>Music</option><option>Browser</option></select><div class="modalactions"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="saveService()">Save website</button></div>`)}
-function saveService(){let name=document.getElementById("newname").value.trim(),url=document.getElementById("newurl").value.trim(),group=document.getElementById("newgroup").value;if(!name||!/^https?:\\/\\//i.test(url)){toast("Enter a name and a valid https:// address");return}custom.push({name,url,group,desc:"Personal shortcut",icon:"☆"});save();closeModal();page="browser";render();toast("Website saved")}
+function saveService(){let name=document.getElementById("newname").value.trim(),url=document.getElementById("newurl").value.trim(),group=document.getElementById("newgroup").value;if(!name||!/^https?:\/\//i.test(url)){toast("Enter a name and a valid https:// address");return}custom.push({name,url,group,desc:"Personal shortcut",icon:"☆"});save();closeModal();page="browser";render();toast("Website saved")}
 function showModal(s){document.getElementById("modal").innerHTML=s;document.getElementById("modalback").style.display="flex"}function closeModal(){document.getElementById("modalback").style.display="none"}
-function importM3U(file){if(!file)return;let r=new FileReader();r.onload=()=>{let lines=String(r.result).split(/\\r?\\n/),list=[],name="Channel",group="IPTV";for(let i=0;i<lines.length;i++){let l=lines[i].trim();if(l.startsWith("#EXTINF")){name=(l.split(",").pop()||"Channel").trim();let g=l.match(/group-title="([^"]+)"/);group=g?g[1]:"IPTV"}else if(/^https?:\\/\\//i.test(l)){list.push({name,url:l,group,icon:"◉"})}}channels=list;save();render();toast(`${list.length} channels imported`)};r.readAsText(file)}
-render();
-if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+function importM3U(file){if(!file)return;let r=new FileReader();r.onload=()=>{let lines=String(r.result).split(/\r?\n/),list=[],name="Channel",group="IPTV";for(let i=0;i<lines.length;i++){let l=lines[i].trim();if(l.startsWith("#EXTINF")){name=(l.split(",").pop()||"Channel").trim();let g=l.match(/group-title="([^"]+)"/);group=g?g[1]:"IPTV"}else if(/^https?:\/\//i.test(l)){list.push({name,url:l,group,icon:"◉"})}}channels=list;save();render();toast(`${list.length} channels imported`)};r.readAsText(file)}
+try{render()}catch(error){console.error("CINÉ render error:",error);document.getElementById("main").innerHTML='<div class="empty"><h2>Dashboard recovery</h2><p>CINÉ encountered a local browser-data problem. Your website is online. Tap the button to reset only CINÉ saved settings on this browser.</p><button class="primary" onclick="localStorage.removeItem(\'cine_custom\');localStorage.removeItem(\'cine_fav\');localStorage.removeItem(\'cine_recent\');localStorage.removeItem(\'cine_channels\');location.reload()">Repair dashboard</button></div>'}
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){navigator.serviceWorker.register("./sw.js?v=2").catch(e=>console.warn("CINÉ offline cache unavailable",e))}
 </script>
 </body></html>
