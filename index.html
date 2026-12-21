@@ -58,6 +58,7 @@ const services=[
 function readStore(key){try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value:[]}catch(e){console.warn("CINÉ: resetting invalid local data",key,e);try{localStorage.removeItem(key)}catch(_){}return []}}
 let page="home", custom=readStore("cine_custom"), fav=readStore("cine_fav"), recent=readStore("cine_recent"), channels=readStore("cine_channels"), iptvData=readStore("cine_iptv_data");
 let iptvLogin=(()=>{try{return JSON.parse(localStorage.getItem("cine_iptv_login")||"null")}catch(e){return null}})();
+const IPTV_BRIDGE = "https://cine-iptv-api.suhail37337.workers.dev";
 const titles=[
 {title:"The Grand Journey",type:"Movie",year:"Adventure",emoji:"🏔️",color:"linear-gradient(135deg,#254d65,#101a2b)"},
 {title:"Neon City",type:"Series",year:"Sci-Fi",emoji:"🌃",color:"linear-gradient(135deg,#743a70,#17203b)"},
@@ -107,9 +108,41 @@ function iptvPage(){
  ${streams.length?`<section class="section"><div class="sectionhead"><h2>${esc(iptvData.find(x=>x.kind==="heading")?.name||"Your channels")}</h2><span class="sub">${streams.length} items</span></div><div class="gridservices">${streams.map(c=>`<a class="service" href="${esc(c.url)}" target="_blank" rel="noopener"><div class="serviceicon">▶</div><div><strong>${esc(c.name)}</strong><small>${esc(c.group||"IPTV")}</small></div></a>`).join("")}</div></section>`:""}
  <p class="sub" style="margin-top:18px">Playback depends on your provider's stream format and browser compatibility. If the provider blocks browser API requests (CORS), CINÉ will show a connection error; your provider may need to allow browser access or supply a compatible player URL.</p>`;
 }
-function iptvForm(){const d=iptvLogin||{};showModal(`<h2>Connect IPTV</h2><p>Use the Xtream Codes details from your subscription provider. Do not share them with anyone.</p><label>Server URL</label><input class="field" id="iptvserver" type="url" placeholder="https://provider.example:8080" value="${esc(d.server||"")}"><label>Username</label><input class="field" id="iptvuser" autocomplete="username" value="${esc(d.username||"")}"><label>Password</label><input class="field" id="iptvpass" type="password" autocomplete="current-password" value="${esc(d.password||"")}"><div class="modalactions"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="saveIPTV()">Save & connect</button></div>`)}
+function iptvForm(){const d=iptvLogin||{};showModal(`<h2>Connect IPTV</h2><p>Use the Xtream Codes details from your subscription provider. Do not share them with anyone.</p><label>Server URL</label><input class="field" id="iptvserver" type="url" placeholder="http://fun4u.ae:8080" value="${esc(d.server||"http://fun4u.ae:8080")}"><label>Username</label><input class="field" id="iptvuser" autocomplete="username" value="${esc(d.username||"")}"><label>Password</label><input class="field" id="iptvpass" type="password" autocomplete="current-password" value="${esc(d.password||"")}"><div class="modalactions"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="saveIPTV()">Save & connect</button></div>`)}
 function saveIPTV(){let server=document.getElementById("iptvserver").value.trim().replace(/\/$/,""),username=document.getElementById("iptvuser").value.trim(),password=document.getElementById("iptvpass").value;if(!/^https?:\/\//i.test(server)||!username||!password){toast("Enter a valid server URL, username and password");return}iptvLogin={server,username,password};try{localStorage.setItem("cine_iptv_login",JSON.stringify(iptvLogin))}catch(e){toast("Could not save credentials on this device");return}iptvData=[];closeModal();render();loadXtream("live")}
-async function loadXtream(type,categoryId=""){if(!iptvLogin){iptvForm();return}const action=type==="live"?"get_live_categories":type==="vod"?"get_vod_categories":type==="series"?"get_series_categories":type==="liveitems"?"get_live_streams":type==="voditems"?"get_vod_streams":"get_series";const url=new URL(iptvLogin.server.replace(/\/$/,"")+"/player_api.php");url.searchParams.set("username",iptvLogin.username);url.searchParams.set("password",iptvLogin.password);url.searchParams.set("action",action);if(categoryId)url.searchParams.set("category_id",categoryId);try{toast("Connecting to IPTV provider…");const response=await fetch(url.toString(),{mode:"cors",cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();if(!Array.isArray(data))throw new Error("Provider returned an unexpected response");if(type==="live"||type==="vod"||type==="series"){const kind=type;iptvData=data.map(x=>({kind:"category",id:String(x.category_id),name:x.category_name,content:kind==="live"?"liveitems":kind==="vod"?"voditems":"seriesitems"}));}else{iptvData=[{kind:"heading",name:type==="liveitems"?"Live channels":type==="voditems"?"Movies":"Series"},...data.map(x=>{let id=x.stream_id||x.series_id;let ext=x.container_extension||"m3u8";let path=type==="liveitems"?"live":type==="voditems"?"movie":"series";return {kind:"stream",name:x.name||x.title||"Untitled",group:x.category_name||"",url:iptvLogin.server.replace(/\/$/,"")+"/"+path+"/"+encodeURIComponent(iptvLogin.username)+"/"+encodeURIComponent(iptvLogin.password)+"/"+id+(type==="liveitems"?"":"."+ext)}})];}save();localStorage.setItem("cine_iptv_data",JSON.stringify(iptvData));render();toast("IPTV data loaded")}catch(e){console.error("CINÉ IPTV",e);toast("Could not connect. Check details or provider CORS support.");}}
+async function loadXtream(type,categoryId=""){
+ if(!iptvLogin){iptvForm();return}
+ const action=type==="live"?"get_live_categories":type==="vod"?"get_vod_categories":type==="series"?"get_series_categories":type==="liveitems"?"get_live_streams":type==="voditems"?"get_vod_streams":"get_series";
+ const url=new URL(IPTV_BRIDGE+"/player_api.php");
+ url.searchParams.set("username",iptvLogin.username);
+ url.searchParams.set("password",iptvLogin.password);
+ url.searchParams.set("action",action);
+ if(categoryId)url.searchParams.set("category_id",categoryId);
+ try{
+   toast("Connecting through secure CINÉ bridge…");
+   const response=await fetch(url.toString(),{method:"GET",mode:"cors",cache:"no-store"});
+   if(!response.ok)throw new Error("Bridge returned HTTP "+response.status);
+   const data=await response.json();
+   if(!Array.isArray(data))throw new Error(data?.error||"Provider returned an unexpected response");
+   if(type==="live"||type==="vod"||type==="series"){
+     const kind=type;
+     iptvData=data.map(x=>({kind:"category",id:String(x.category_id),name:x.category_name,content:kind==="live"?"liveitems":kind==="vod"?"voditems":"seriesitems"}));
+   }else{
+     iptvData=[{kind:"heading",name:type==="liveitems"?"Live channels":type==="voditems"?"Movies":"Series"},...data.map(x=>{
+       let id=x.stream_id||x.series_id,ext=x.container_extension||"m3u8";
+       let path=type==="liveitems"?"live":type==="voditems"?"movie":"series";
+       return {kind:"stream",name:x.name||x.title||"Untitled",group:x.category_name||"",url:iptvLogin.server.replace(/\/$/,"")+"/"+path+"/"+encodeURIComponent(iptvLogin.username)+"/"+encodeURIComponent(iptvLogin.password)+"/"+id+(type==="liveitems"?"":"."+ext)};
+     })];
+   }
+   save();
+   try{localStorage.setItem("cine_iptv_data",JSON.stringify(iptvData))}catch(e){console.warn("Could not cache IPTV listing",e)}
+   render();
+   toast("IPTV data loaded");
+ }catch(e){
+   console.error("CINÉ IPTV bridge error:",e);
+   toast("Bridge/provider error: "+(e.message||"connection failed"));
+ }
+}
 function disconnectIPTV(){if(!confirm("Remove saved IPTV connection from this iPad?"))return;iptvLogin=null;iptvData=[];localStorage.removeItem("cine_iptv_login");localStorage.removeItem("cine_iptv_data");render();toast("IPTV disconnected")}
 
 function importM3U(file){if(!file)return;let r=new FileReader();r.onload=()=>{let lines=String(r.result).split(/\r?\n/),list=[],name="Channel",group="IPTV";for(let i=0;i<lines.length;i++){let l=lines[i].trim();if(l.startsWith("#EXTINF")){name=(l.split(",").pop()||"Channel").trim();let g=l.match(/group-title="([^"]+)"/);group=g?g[1]:"IPTV"}else if(/^https?:\/\//i.test(l)){list.push({name,url:l,group,icon:"◉"})}}channels=list;save();render();toast(`${list.length} channels imported`)};r.readAsText(file)}
